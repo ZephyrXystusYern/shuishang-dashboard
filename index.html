@@ -690,6 +690,18 @@
           style="width:100%;height:calc(100vh - 190px);min-height:620px;border:1px solid var(--line);border-radius:12px;display:block;background:#F2F7FE"></iframe>
       </section>
 
+      <!-- 销售报价函生成器 -->
+      <section class="panel" data-panel="quotation">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+          <span style="font-size:12px;color:var(--ink-3)">基于「1项目询价函」模板 · 报价栏自动计算 · 一键导出 Word</span>
+          <div class="spacer" style="margin-left:auto"></div>
+          <a class="btn sm" id="quotationOpen" href="quotation/index.html" target="_blank" rel="noopener"
+             style="text-decoration:none;display:inline-flex;align-items:center">新窗口打开 ↗</a>
+        </div>
+        <iframe id="quotationFrame" title="销售报价函生成器"
+          style="width:100%;height:calc(100vh - 190px);min-height:620px;border:1px solid var(--line);border-radius:12px;display:block;background:#F2F7FE"></iframe>
+      </section>
+
       <!-- 应急采购批次（模块已下线） -->
 
       <!-- 需求反馈 -->
@@ -1041,6 +1053,7 @@ const NAV = [
     {key:'home',  ico:'水', label:'工作台首页'},
     {key:'query', ico:'⛽', label:'网价查询'},
     {key:'contract', ico:'📝', label:'合同生成器'},
+    {key:'quotation', ico:'🧾', label:'销售报价函'},
     {key:'oil',   ico:'🌐', label:'国际油价'},
     {key:'ndrc',  ico:'🏛', label:'各省发改委价格'},
     {key:'req',   ico:'✎', label:'需求反馈'},
@@ -1051,6 +1064,7 @@ const TABS = [
   {key:'home',  label:'工作台首页', closable:false},
   {key:'query', label:'网价查询', closable:true},
   {key:'contract', label:'合同生成器', closable:true},
+  {key:'quotation', label:'销售报价函', closable:true},
   {key:'oil',   label:'国际油价', closable:true},
   {key:'ndrc',  label:'各省发改委价格', closable:true},
   {key:'req',   label:'需求反馈', closable:true},
@@ -1061,7 +1075,7 @@ let openSoonTab = null;
 
 // 所有功能都支持置顶；从 NAV 动态派生，后续新增功能自动带星标
 const PINNABLE = NAV.flatMap(g=>g.items.map(it=>it.key));
-const TAB_ICO = {query:'⛽', contract:'📝', oil:'🌐', ndrc:'🏛', req:'✎', soon:'◈'};
+const TAB_ICO = {query:'⛽', contract:'📝', quotation:'🧾', oil:'🌐', ndrc:'🏛', req:'✎', soon:'◈'};
 let pinnedKeys = JSON.parse(localStorage.getItem('wb_pinned')||'[]');
 let recentKeys = JSON.parse(localStorage.getItem('wb_recent')||'[]');
 
@@ -1153,6 +1167,7 @@ function openTab(key){
   $('#crumb').innerHTML = `工作台 / <b>${esc(label)}</b>`;
   if(key==='query') renderQuery();
   if(key==='contract') ensureContractFrame();
+  if(key==='quotation') ensureQuotationFrame();
   if(key==='oil') renderOil();
   if(key==='ndrc') renderNdrc();
   if(key==='req') renderReq();
@@ -1163,6 +1178,11 @@ function openTab(key){
 function ensureContractFrame(){
   const f = $('#contractFrame');
   if(f && !f.dataset.loaded){ f.src = 'contract/index.html'; f.dataset.loaded = '1'; }
+}
+/* 销售报价函：首次进入才加载 iframe */
+function ensureQuotationFrame(){
+  const f = $('#quotationFrame');
+  if(f && !f.dataset.loaded){ f.src = 'quotation/index.html'; f.dataset.loaded = '1'; }
 }
 
 function trackRecent(key){  if(key==='soon' || key==='home') return;   // 首页常驻，不计入最近使用
@@ -1363,6 +1383,7 @@ async function saveSetting(k, v){
 const MODULES = [
   {key:'query', ico:'⛽', title:'网价查询', desc:'16 城中石油柴油网价 · 双站对照', live:true},
   {key:'contract', ico:'📝', title:'合同生成器', desc:'采购合同自动套模板 · 一键导出 Word', live:true},
+  {key:'quotation', ico:'🧾', title:'销售报价函', desc:'询价单套模板 · 报价栏自动计算 · 导出 Word', live:true},
   {key:'oil',   ico:'🌐', title:'国际油价', desc:'WTI / 布伦特 · 近3个月日度 + 未来1周预测', live:true},
   {key:'ndrc',  ico:'🏛', title:'各省发改委价格', desc:'各省柴油批发/零售限价 · 近一年', live:true},
   {key:'req',   ico:'✎', title:'需求反馈', desc:'开发想法记录 · 需求台账', live:true},

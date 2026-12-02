@@ -400,35 +400,71 @@ function doDownload(){
   toast('已生成：'+fileName(P));
 }
 /* --- 预览 --- */
+/* ===== 预览：直接把导出的 docx XML 渲染成 HTML，与导出同源 ===== */
+function xmlTextRuns(pp){
+  var re=/<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g,m,out='';
+  while((m=re.exec(pp))){
+    var b=m[1],rpr=/<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(b);
+    var style='';
+    if(rpr){
+      if(/<w:b\b/.test(rpr[1]))style+='font-weight:700;';
+      if(/<w:i\b/.test(rpr[1]))style+='font-style:italic;';
+      if(/<w:u\b/.test(rpr[1]))style+='text-decoration:underline;';
+      var h=/<w:highlight w:val="(\w+)"/.exec(rpr[1]);
+      if(h&&h[1]!=='none'){var map={green:'#00FF00',yellow:'#FFFF00',cyan:'#00FFFF'};style+='background:'+(map[h[1]]||'transparent')+';';}
+      var sz=/<w:sz w:val="(\d+)"/.exec(rpr[1]);
+      if(sz)style+='font-size:'+(Number(sz[1])/2)+'pt;';
+      var col=/<w:color w:val="([0-9A-Fa-f]{6})"/.exec(rpr[1]);
+      if(col)style+='color:#'+col[1]+';';
+    }
+    var ts='',tm,tre=/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g;
+    while((tm=tre.exec(b)))ts+=tm[1];
+    if(!ts)continue;
+    var s=esc(ts).replace(/ /g,'&nbsp;');
+    out+=style?'<span style="'+style+'">'+s+'</span>':s;
+  }
+  return out;
+}
+function xmlParaHtml(pp){
+  var jc=/<w:jc w:val="(\w+)"/.exec(pp),align='';
+  if(jc){var a={center:'center',right:'right',both:'justify',left:'left'};align='text-align:'+(a[jc[1]]||'left')+';';}
+  var txt=xmlTextRuns(pp);
+  return '<div style="'+align+'min-height:1.2em">'+txt+'</div>';
+}
+function xmlCellHtml(tc){
+  var gs=/<w:gridSpan w:val="(\d+)"/.exec(tc),colspan=gs?Number(gs[1]):1;
+  var vm=/<w:vMerge w:val="(\w+)"/.exec(tc);
+  var rowspan=vm&&vm[1]==='restart'?2:1;   // 本模板 vMerge 最多 2 行
+  var skip=vm&&vm[1]==='continue';
+  var va=/<w:vAlign w:val="(\w+)"/.exec(tc);
+  var valign=va&&va[1]==='center'?'vertical-align:middle;':'vertical-align:top;';
+  var ps=tc.match(/<w:p[ >][\s\S]*?<\/w:p>/g)||[];
+  var inner=ps.map(xmlParaHtml).join('');
+  var st='padding:2px 3px;'+valign;
+  if(skip)return {skip:true,span:colspan};
+  return {html:'<td colspan="'+colspan+'" rowspan="'+rowspan+'" style="'+st+'">'+inner+'</td>',span:colspan};
+}
+function xmlToHtml(xml){
+  var tblM=/<w:tbl>[\s\S]*?<\/w:tbl>/.exec(xml);
+  if(!tblM)return '<div>'+esc(xml)+'</div>';
+  var tbl=tblM[0],out='<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5pt">';
+  var trs=tbl.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g)||[];
+  for(var ri=0;ri<trs.length;ri++){
+    out+='<tr>';
+    var tcs=trs[ri].match(/<w:tc>[\s\S]*?<\/w:tc>/g)||[];
+    for(var ci=0;ci<tcs.length;ci++){
+      var r=xmlCellHtml(tcs[ci]);
+      if(!r.skip)out+=r.html;
+    }
+    out+='</tr>';
+  }
+  out+='</table>';
+  return out;
+}
 function buildPreview(){
-  var P=state(),c=calc(P),hl=$('pvHl').checked;
-  var cells=[
-    ['序号','1'],['物资名称',P.goods],['规格',P.spec],['单位',P.unitName],['数量 A',fmt(c.A,0)],
-    ['基准价 B',fmt(c.B,2)],['战略优惠 C',fmt(c.C,2)],['固定费用 D',fmt(c.D,2)],['运输费用 E',fmt(c.E,2)],
-    ['财务费用 F',fmt(c.F,2)],['综合单价 G',fmt(c.G,2)],['含税总价 H',fmt(c.H,2)],['送货要求',P.delivery],
-    ['质量标准',P.quality],['用油地址',P.oilAddr],['备注',P.remark]
-  ];
-  var rows='';for(var ri=0;ri<2;ri++){var tr='';for(var ci=0;ci<8;ci++){var it=cells[ri*8+ci];if(!it)continue;
-    tr+='<td>'+(hl?'<span class="hl">'+esc(it[1])+'</span>':esc(it[1]))+'</td>';}rows+='<tr>'+tr+'</tr>';}
-  var html='<div class="page"><div class="page-body">'+
-    '<p class="c"><b>询价单</b></p>'+
-    '<p>项目名称：'+(hl?'<span class="hl">'+esc(P.proj)+'</span>':esc(P.proj))+'</p>'+
-    '<p>需方联系人、联系方式：'+(hl?'<span class="hl">'+esc(P.needContact)+'</span>':esc(P.needContact))+'</p>'+
-    '<p>询价单位（行政往来单位）：'+esc(P.buyer)+'　财务账套：'+esc(P.accountSet)+'</p>'+
-    '<p><b>一、报价信息栏</b></p>'+
-    '<table>'+rows+'</table>'+
-    '<p><b>二、采购信息栏</b></p>'+
-    '<p>货物质量标准要求：符合国家及海上用油相关标准…柴油执行现行国家标准GB19147-2016(国Ⅵ)。</p>'+
-    '<p>战略采购优惠：暂定为 '+(hl?'<span class="hl">'+esc(P.discText)+'</span>':esc(P.discText))+' 元/吨。</p>'+
-    '<p>定价方式：基准价参考 '+(hl?'<span class="hl">'+esc(P.priceDate?dstr(P.priceDate):'')+'</span>':'')+' 网价。</p>'+
-    '<p>结算方式：每月1日结算…（模板原文）</p>'+
-    '<p>支付方式：乙方完成供货后，甲方于30天内支付100%款项。</p>'+
-    '<p>计量方式：流量计。</p>'+
-    '<p>项目工期：'+(hl?'<span class="hl">'+esc(P.startDate)+' 至 '+esc(P.endDate)+'</span>':esc(P.startDate+' 至 '+P.endDate))+'</p>'+
-    '<p><b>三、供方信息栏</b></p>'+
-    '<p>供方名称：'+esc(P.supplier)+'　联系人：'+esc(P.contact)+'　电话：'+esc(P.tel)+'　邮箱：'+esc(P.email)+'</p>'+
-    '</div></div>';
-  $('pvScroll').innerHTML=html;
+  var P=state();
+  var xml=docXml(P);
+  $('pvScroll').innerHTML='<div class="page"><div class="page-body">'+xmlToHtml(xml)+'</div></div>';
   $('pvFile').textContent=fileName(P);
 }
 /* --- 事件 --- */

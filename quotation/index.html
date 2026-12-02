@@ -72,9 +72,10 @@ details ol{padding-left:18px;margin:6px 0}
 .pv-sw{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink2);cursor:pointer;user-select:none}
 .pv-sw input{width:auto}
 .pv-scroll{flex:1;overflow:auto;padding:20px 10px 30px}
-.page{width:210mm;min-height:297mm;background:#fff;margin:0 auto 16px;box-shadow:0 4px 18px rgba(12,50,90,.14);position:relative;padding:18mm 14mm;display:flow-root}
-.page-body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:10.5pt;line-height:1.55;color:#1a1a1a;width:100%}
-.page-body table{width:100%;border-collapse:collapse;table-layout:fixed;margin:4pt 0 8pt;font-size:8.5pt}
+.page{width:297mm;min-height:210mm;background:#fff;margin:0 auto 16px;box-shadow:0 4px 18px rgba(12,50,90,.14);position:relative;padding:12.7mm;display:flow-root}
+.page-body{font-family:"宋体","SimSun",serif;font-size:11pt;line-height:1.5;color:#1a1a1a;width:100%}
+.page-body table{width:100%;border-collapse:collapse;table-layout:fixed;margin:4pt 0 8pt;font-size:9pt}
+.page-body td,.page-body th{border:1px solid #333;padding:1px 2px;vertical-align:middle;overflow-wrap:break-word;line-height:1.35}
 .page-body th,.page-body td{border:1px solid #333;padding:3px 4px;vertical-align:middle;word-break:break-all;line-height:1.4;text-align:center}
 .page-body p{margin:0;padding:2pt 0}
 .page-body p.c{text-align:center}
@@ -447,7 +448,18 @@ function xmlCellHtml(tc){
 function xmlToHtml(xml){
   var tblM=/<w:tbl>[\s\S]*?<\/w:tbl>/.exec(xml);
   if(!tblM)return '<div>'+esc(xml)+'</div>';
-  var tbl=tblM[0],out='<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5pt">';
+  var tbl=tblM[0];
+  // 按模板真实列宽（dxa → %）
+  var gridM=/<w:tblGrid>([\s\S]*?)<\/w:tblGrid>/.exec(tbl);
+  var cols=gridM?(gridM[1].match(/<w:gridCol w:w="(\d+)"/g)||[]).map(function(s){return Number(/w:w="(\d+)"/.exec(s)[1]);}):[];
+  var total=cols.reduce(function(a,b){return a+b;},0)||1;
+  var cg='<colgroup>'+cols.map(function(w){return '<col style="width:'+(w/total*100).toFixed(3)+'%">';}).join('')+'</colgroup>';
+  var out='<table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt">'+cg;
+  // 页面设置：横版 A4，边距来自 sectPr
+  var sect=/<w:sectPr[\s\S]*?<\/w:sectPr>/.exec(xml);
+  if(sect){var mar=/<w:pgMar[^>]*w:left="(\d+)"[^>]*w:right="(\d+)"[^>]*w:top="(\d+)"[^>]*w:bottom="(\d+)"/.exec(sect[0]);
+    if(mar){var L=Number(mar[1])/1440*25.4,R=Number(mar[2])/1440*25.4,T=Number(mar[3])/1440*25.4,B=Number(mar[4])/1440*25.4;
+      var pg=$('pvPage');if(pg)pg.style.padding=T+'mm '+R+'mm '+B+'mm '+L+'mm';}}
   var trs=tbl.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g)||[];
   for(var ri=0;ri<trs.length;ri++){
     out+='<tr>';
@@ -464,7 +476,8 @@ function xmlToHtml(xml){
 function buildPreview(){
   var P=state();
   var xml=docXml(P);
-  $('pvScroll').innerHTML='<div class="page"><div class="page-body">'+xmlToHtml(xml)+'</div></div>';
+  $('pvScroll').innerHTML='<div class="page" id="pvPage"><div class="page-body" id="pvBody"></div></div>';
+  $('pvBody').innerHTML=xmlToHtml(xml);   // xmlToHtml 内部会按 sectPr 调整 #pvPage 边距
   $('pvFile').textContent=fileName(P);
 }
 /* --- 事件 --- */
